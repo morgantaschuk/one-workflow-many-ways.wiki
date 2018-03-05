@@ -57,3 +57,60 @@ outputs:
 ```
   - yes that means the name is 'out of scope' of the actual outfile. For some reason.
 - once I had the separate steps (I re-wrote flagstat2json.sh so that it could take a file as well as stdin) then creating the workflow was very simple :+1: for reuse
+
+# Toil - WDL
+Interestingly, Toil one broke on the WDL file that worked on Cromwell (commit [7bac144](https://github.com/morgantaschuk/one-workflow-many-ways/commit/7bac144b8dd0d3068a528c923b733c4603923b71))
+
+```
+task bamqc {
+    String samtools
+    File bamqc_pl
+    File bamfile
+    File bedfile
+    String outjson
+    String xtra_json
+
+    command {
+        eval '${samtools} view ${bamfile} | perl ${bamqc_pl} -r ${bedfile} -j "${xtra_json}" > ${outjson}'
+    }
+    output {
+        File out = "${outjson}"
+}
+```
+
+It barfed with a overabundance of quotes:
+```
+  File "/media/mtaschuk/Data/git/one-workflow-many-ways/toilwdl_compiled.py", line 122
+    eval ''''
+            ^
+SyntaxError: EOL while scanning string literal
+Traceback (most recent call last):
+  File "/media/mtaschuk/Data/git/one-workflow-many-ways/venv/bin/toil-wdl-runner", line 11, in <module>
+    sys.exit(main())
+  File "/media/mtaschuk/Data/git/one-workflow-many-ways/venv/local/lib/python2.7/site-packages/toil/wdl/toilwdl.py", line 2312, in main
+    subprocess.check_call(cmd)
+  File "/usr/lib/python2.7/subprocess.py", line 541, in check_call
+    raise CalledProcessError(retcode, cmd)
+subprocess.CalledProcessError: Command '['python', '/media/mtaschuk/Data/git/one-workflow-many-ways/toilwdl_compiled.py']' returned non-zero exit status 1
+```
+
+In the python script that Toil makes `toilwdl_compiled.py`, the task turned into the following block (indentation preserved):
+
+```
+    command9 = '''
+        eval ''''
+    command10 = samtools
+    command11 = ''' view '''
+    command12 = bamfile_fs
+    command13 = ''' | perl '''
+    command14 = bamqc_pl_fs
+    command15 = ''' -r '''
+    command16 = bedfile_fs
+    command17 = ''' -j "'''
+    command18 = xtra_json
+    command19 = '''" > '''
+    command20 = outjson
+    command21 = ''''
+    '''
+```
+So it looks like there's a bug, which I will eventually figure out where to file. In the meantime I'm going to remove the eval statement and the 'single quotes' since that seems to be the issue.
